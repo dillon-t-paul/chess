@@ -60,7 +60,7 @@ public class ChessWebsocketHandler {
             try {
                 switch (command.getCommandType()) {
                     case MAKE_MOVE -> makeMove(context, connection, command);
-                    case LEAVE -> sendError(context, "Error: not implemented yet. On ToDo list");
+                    case LEAVE -> leave(connection, command);
                     case RESIGN -> resign(context, connection, command);
                 }
             } catch (ServiceException exception) {
@@ -78,16 +78,8 @@ public class ChessWebsocketHandler {
             return;
         }
         ClientConnection connection = connectionsById.remove(connectionId);
-        if (connection == null) {
-            return;
-        }
-
-        Set<String> gameConnections = connectionsByGame.get(connection.gameID());
-        if (gameConnections != null) {
-            gameConnections.remove(connectionId);
-            if (gameConnections.isEmpty()) {
-                connectionsByGame.remove(connection.gameID(), gameConnections);
-            }
+        if (connection != null) {
+            removeConnection(connection);
         }
     }
 
@@ -145,6 +137,23 @@ public class ChessWebsocketHandler {
     private void resign(WsContext context, ClientConnection connection, UserGameCommand command) throws Exception {
         gamePlayService.resign(command.getAuthToken(), command.getGameID());
         broadcast(command.getGameID(), null, ServerMessage.notification(connection.username() + " resigned from the game."));
+    }
+
+    private void leave(ClientConnection connection, UserGameCommand command) throws Exception {
+        gamePlayService.leaveGame(command.getAuthToken(), command.getGameID());
+        removeConnection(connection);
+        broadcast(command.getGameID(), null, ServerMessage.notification(connection.username() + " left the game."));
+    }
+
+    private void removeConnection(ClientConnection connection) {
+        connectionsById.remove(connection.id(), connection);
+        Set<String> gameConnections = connectionsByGame.get(connection.gameID());
+        if (gameConnections != null) {
+            gameConnections.remove(connection.id());
+            if (gameConnections.isEmpty()) {
+                connectionsByGame.remove(connection.gameID(), gameConnections);
+            }
+        }
     }
 
     private boolean isAuthorized(WsContext context, ClientConnection connection, UserGameCommand command) {
