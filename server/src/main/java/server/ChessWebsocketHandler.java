@@ -20,6 +20,7 @@ public class ChessWebsocketHandler {
     private final GamePlayService gamePlayService;
     private final ConcurrentMap<String, ClientConnection> connectionsById = new ConcurrentHashMap<>();
     private final ConcurrentMap<Integer, Set<String>> connectionsByGame = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Integer, Object> gameLocks = new ConcurrentHashMap<>();
 
     public ChessWebsocketHandler(GamePlayService gamePlayService) {
         this.gamePlayService = gamePlayService;
@@ -45,12 +46,29 @@ public class ChessWebsocketHandler {
             return;
         }
 
-        if (command.getCommandType() != UserGameCommand.CommandType.CONNECT) {
-            sendError(context, "Error: this command ins't implemented yet.");
+        if (command.getCommandType() == UserGameCommand.CommandType.CONNECT) {
+            connect(context, connectionId, command);
             return;
         }
 
-        connect(context, connectionId, command);
+        ClientConnection connection = connectionsById.get(connectionId);
+        if (!isAuthorized(context, connection, command)) {
+            return;
+        }
+
+        synchronized (lockFor(command.getGameID())) {
+            try {
+                switch (command.getCommandType()) {
+                    case MAKE_MOVE -> makeMove(context, connection, command);
+                    case LEAVE, RESIGN -> sendError(context, "Error: not implemented yet. On ToDo list");
+                }
+            } catch (ServiceException exception) {
+                sendError(context, exception.getMessage());
+            } catch (Exception exception) {
+                sendError(context, "Error: command could not be completed");
+            }
+        }
+
     }
 
     public void onClose(WsContext context) {
@@ -86,7 +104,7 @@ public class ChessWebsocketHandler {
         try {
             GamePlayService.GameContext gameContext = gamePlayService.getGameContext(command.getAuthToken(), command.getGameID());
             ChessGame.TeamColor playerColor = getPlayerColor(gameContext);
-            ClientConnection connection = new ClientConnection(connectionId, command.getGameID(), gameContext.username(), playerColor, context);
+            ClientConnection connection = new ClientConnection(connectionId, command.getAuthToken(), command.getGameID(), gameContext.username(), playerColor, context);
 
             connectionsById.put(connectionId, connection);
             connectionsByGame.computeIfAbsent(command.getGameID(), ignored -> ConcurrentHashMap.newKeySet()).add(connectionId);
@@ -105,6 +123,34 @@ public class ChessWebsocketHandler {
         } catch (Exception exception) {
             sendError(context, "Error: connection could not be completed");
         }
+    }
+
+    private void makeMove(WsContext context, ClientConnection connection, UserGameCommand command) throws Exception {
+        GamePlayService.MoveResult result = gamePlayService.makeMove(command.getAuthToken(), command.getGameID(), command.getMove());
+
+        broadcast(command.getGameID(), null, ServerMessage.loadGame(result.game().game()));
+        String moveNotification = connection.username() + " moved from " + command.getMove().getStartPosition() + " to " + command.getMove().getEndPosition() + ".";
+        broadcast(command.getGameID(), connection.id(), ServerMessage.notification(moveNotification));
+
+        if (result.checkmate()) {
+            broadcast(command.getGameID(), null, ServerMessage.notification(result.checkedPlayer() + " is in checkmate."));
+        } else if (result.stalemate()) {
+            broadcast(command.getGameID(), null, ServerMessage.notification("This game ended in stalemate."));
+        } else if (result.inCheck()) {
+            broadcast(command.getGameID(), null, ServerMessage.notification(result.checkedPlayer() + " is in check."));
+        }
+    }
+
+    private boolean isAuthorized(WsContext context, ClientConnection connection, UserGameCommand command) {
+        if (connection==null || !connection.gameID().equals(command.getGameID())) {
+            sendError(context, "Error: connect to this game before issuing commands");
+            return false;
+        }
+        if (!connection.authToken().equals(command.getAuthToken())) {
+            sendError(context, "Error: invalid auth token");
+            return false;
+        }
+        return true;
     }
 
     private ChessGame.TeamColor getPlayerColor(
@@ -154,8 +200,12 @@ public class ChessWebsocketHandler {
         context.send(Gson.toJson(message));
     }
 
-    private record ClientConnection(String id, Integer gameID, String username, ChessGame.TeamColor playerColor, WsContext context) {
+    private record ClientConnection(String id, String authToken, Integer gameID, String username, ChessGame.TeamColor playerColor, WsContext context) {
 
+    }
+
+    private Object lockFor(Integer gameID) {
+        return gameLocks.computeIfAbsent(gameID, ignored -> new Object());
     }
 
 }
