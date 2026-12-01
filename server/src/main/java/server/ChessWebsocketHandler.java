@@ -60,7 +60,8 @@ public class ChessWebsocketHandler {
             try {
                 switch (command.getCommandType()) {
                     case MAKE_MOVE -> makeMove(context, connection, command);
-                    case LEAVE, RESIGN -> sendError(context, "Error: not implemented yet. On ToDo list");
+                    case LEAVE -> sendError(context, "Error: not implemented yet. On ToDo list");
+                    case RESIGN -> resign(context, connection, command);
                 }
             } catch (ServiceException exception) {
                 sendError(context, exception.getMessage());
@@ -139,6 +140,11 @@ public class ChessWebsocketHandler {
         } else if (result.inCheck()) {
             broadcast(command.getGameID(), null, ServerMessage.notification(result.checkedPlayer() + " is in check."));
         }
+    }
+
+    private void resign(WsContext context, ClientConnection connection, UserGameCommand command) throws Exception {
+        gamePlayService.resign(command.getAuthToken(), command.getGameID());
+        broadcast(command.getGameID(), null, ServerMessage.notification(connection.username() + " resigned from the game."));
     }
 
     private boolean isAuthorized(WsContext context, ClientConnection connection, UserGameCommand command) {
