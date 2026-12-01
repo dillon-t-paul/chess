@@ -1,16 +1,19 @@
 package client;
 
 import chess.*;
+import client.websocket.ServerMessageObserver;
+import client.websocket.WebSocketCommunicator;
 import datamodels.*;
 import services.ServiceActions;
 import ui.BoardPrinter;
+import websocket.messages.ServerMessage;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Scanner;
 
-public class ClientMain {
+public class ClientMain implements ServerMessageObserver {
     private static final int SERVER_PORT=8080;
     private final ServerFacade serverFacade;
     private final Scanner scanner;
@@ -19,9 +22,10 @@ public class ClientMain {
     private List<GameData> currentGames = List.of();
 
     private enum ClientState {LOGGED_OUT, LOGGED_IN, IN_GAME, OBSERVING};
-    private ClientState state = ClientState.LOGGED_OUT;
-    private GameData activeGame;
-    private ChessGame.TeamColor playerColor;
+    private volatile ClientState state = ClientState.LOGGED_OUT;
+    private volatile GameData activeGame;
+    private volatile ChessGame.TeamColor playerColor;
+    private WebSocketCommunicator webSocketCommunicator;
 
     private ClientMain(ServerFacade serverFacade, Scanner scanner) {
         this.serverFacade = serverFacade;
@@ -37,10 +41,10 @@ public class ClientMain {
 
     private void run() {
         while (clientRunning) {
-            if (state == ClientState.LOGGED_OUT) {
-                runPrelogin();
-            } else {
-                runPostLogin();
+            switch (state) {
+                case LOGGED_OUT -> runPrelogin();
+                case LOGGED_IN -> runPostLogin();
+                case IN_GAME, OBSERVING -> runGameplay();
             }
         }
     }
@@ -245,7 +249,7 @@ public class ClientMain {
             serverFacade.joinGame(authData.authToken(), color, selectedGame.gameID());
             state = ClientState.IN_GAME;
             System.out.println("Joined " + selectedGame.gameName() + " as " + color + ".");
-            BoardPrinter.drawBoard(selectedGame.game(), color);
+            startGame(selectedGame, color);
         } catch (IllegalArgumentException exception) {
             System.out.println("Choose WHITE or BLACK");
         } catch (Exception exception) {
@@ -265,7 +269,7 @@ public class ClientMain {
         }
         state = ClientState.OBSERVING;
         System.out.println("Observing " + selectedGame.gameName() + ".");
-        BoardPrinter.drawBoard(selectedGame.game(), ChessGame.TeamColor.WHITE);
+        startGame(selectedGame, null);
     }
 
     private String playerName(String username) {
@@ -312,5 +316,58 @@ public class ClientMain {
 
     private void printPrompt() {
         System.out.print("[" + state + "] >>> ");
+    }
+
+    private void startGame(GameData game, ChessGame.TeamColor color) {
+        activeGame = game;
+        playerColor = color;
+        if (color == null) {
+            state = ClientState.OBSERVING;
+        } else {
+            state = ClientState.IN_GAME;
+        }
+
+        webSocketCommunicator = new WebSocketCommunicator(SERVER_PORT, this);
+        webSocketCommunicator.connect(authData.authToken(), game.gameID()).whenComplete((ignored, error) -> {
+            if (error!=null) {
+                System.out.println("Could not connect to the game: " + error.getMessage());
+                activeGame = null;
+                playerColor = null;
+                webSocketCommunicator = null;
+                state = ClientState.LOGGED_IN;
+            }
+        });
+    }
+
+    @Override
+    public void notify(ServerMessage message) {
+        if (message==null) {
+            return;
+        }
+
+        switch (message.getServerMessageType()) {
+            case LOAD_GAME -> {
+                GameData game = activeGame;
+                if (game==null || message.getGame()==null) {
+                    return;
+                }
+                activeGame = new GameData(game.gameID(), game.whiteUsername(), game.blackUsername(), game.gameName(), message.getGame());
+                ChessGame.TeamColor perspective;
+                if (playerColor == null) {
+                    perspective = ChessGame.TeamColor.WHITE;
+                } else {
+                    perspective = playerColor;
+                }
+
+                BoardPrinter.drawBoard(message.getGame(), perspective);
+            }
+            case NOTIFICATION -> System.out.println(message.getMessage());
+            case ERROR -> System.out.println(message.getErrorMessage());
+        }
+    }
+
+    @Override
+    public void onError(Throwable error) {
+        System.out.println("Websocket error: "+ error.getMessage());
     }
 }
