@@ -2,10 +2,10 @@ package ui;
 
 import chess.*;
 
-import java.util.EmptyStackException;
+import java.util.Set;
 
 public class BoardPrinter {
-    public static void drawBoard(ChessGame game, ChessGame.TeamColor perspective) {
+    public static void drawBoard(ChessGame game, ChessGame.TeamColor perspective, Set<ChessPosition> highlightedSquares) {
         if (game == null || game.getBoard()==null) {
             System.out.println("This game has no board to display");
             return;

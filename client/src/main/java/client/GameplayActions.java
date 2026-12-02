@@ -91,7 +91,7 @@ public class GameplayActions implements ServerMessageObserver {
             System.out.println("There is no game board");
             return;
         }
-        BoardPrinter.drawBoard(activeGame.game(), boardPerspective());
+        BoardPrinter.drawBoard(activeGame.game(), boardPerspective(), null);
     }
 
     private void makeMove(String[] arguments) {
@@ -116,19 +116,90 @@ public class GameplayActions implements ServerMessageObserver {
     }
 
     private void highlightMoves(String[] arguments) {
+        if (arguments.length !=2) {
+            System.out.println("Usage: highlight <SQUARE>");
+            return;
+        }
+        if (activeGame==null || activeGame.game()==null) {
+            System.out.println("There is no game board.");
+            return;
+        }
 
+        try {
+            ChessPosition selected = ChessInputParser.parsePosition(arguments[1]);
+            ChessPiece piece = activeGame.game().getBoard().getPiece(selected);
+            if (piece ==null) {
+                System.out.println("That square is empty.");
+                return;
+            }
+
+            Set<ChessPosition> highlightedSquares = new HashSet<>();
+            highlightedSquares.add(selected);
+            Collection<ChessMove> legalMoves = activeGame.game().validMoves(selected);
+            if (legalMoves!=null) {
+                for (ChessMove move : legalMoves) {
+                    highlightedSquares.add(move.getEndPosition());
+                }
+            }
+            BoardPrinter.drawBoard(activeGame.game(), boardPerspective(), highlightedSquares);
+        } catch (IllegalArgumentException exception) {
+            System.out.println("Use a board square like e2.");
+        }
     }
 
     private void resign(String[] arguments) {
+        if (arguments.length !=1) {
+            System.out.println("Usage: resign");
+            return;
+        }
+        if (playerColor==null) {
+            System.out.println("Observers cannot resign");
+            return;
+        }
+        System.out.println("Are you sure you want to resign? (YES/NO): ");
+        if (!scanner.hasNextLine()) {
+            quitClient.run();
+            return;
+        }
 
+        String answer = scanner.nextLine().trim().toLowerCase(Locale.ROOT);
+        if (answer.equals("yes") || answer.equals("y")) {
+            sendCommand(UserGameCommand.CommandType.RESIGN, null);
+        } else {
+            System.out.println("Resignation cancelled.");
+        }
     }
 
     private void leaveGame() {
+        if (activeGame!=null && webSocketCommunicator!=null) {
+            sendCommand(UserGameCommand.CommandType.LEAVE, null);
+        }
 
+        if (webSocketCommunicator!=null) {
+            try {
+                webSocketCommunicator.close();
+            } catch (RuntimeException exception) {
+                System.out.println("The WebSocket connection closed unexpectedly.");
+            }
+        }
+
+        clearGame();
+        returnToLobby.run();
+        System.out.println("Left the game.");
     }
 
-    private boolean sendCommand(UserGameCommand.CommandType makeMove, ChessMove move) {
-        return false;
+    private boolean sendCommand(UserGameCommand.CommandType commandType, ChessMove move) {
+        if (webSocketCommunicator==null || authToken==null || activeGame==null) {
+            System.out.println("There is no active game connection.");
+            return false;
+        }
+        try {
+            webSocketCommunicator.sendCommand(new UserGameCommand(commandType, authToken, activeGame.gameID(), move));
+            return true;
+        } catch (RuntimeException exception) {
+            System.out.println("Could not process game command. Please check the server connection.");
+            return false;
+        }
     }
 
     private ChessGame.TeamColor boardPerspective() {
@@ -165,7 +236,7 @@ public class GameplayActions implements ServerMessageObserver {
                     perspective = playerColor;
                 }
 
-                BoardPrinter.drawBoard(message.getGame(), perspective);
+                BoardPrinter.drawBoard(message.getGame(), perspective, null);
             }
             case NOTIFICATION -> System.out.println(message.getMessage());
             case ERROR -> System.out.println(message.getErrorMessage());
