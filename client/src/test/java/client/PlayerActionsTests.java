@@ -9,6 +9,8 @@ import org.junit.jupiter.api.*;
 import server.Server;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -17,8 +19,13 @@ public class PlayerActionsTests {
     private static ServerFacade facade;
     private static SQLDataAccess dataAccess;
 
+    private AtomicReference<AuthData> loggedIn;
+    private AtomicReference<Exception> failure;
+    private AtomicBoolean loggedOut;
+    private PlayerActions actions;
+
     @BeforeAll
-    public static void init() throws DataAccessException {
+    static void startServer() throws DataAccessException {
         dataAccess = new SQLDataAccess();
         server = new Server(dataAccess);
         var port = server.run(0);
@@ -26,8 +33,12 @@ public class PlayerActionsTests {
     }
 
     @BeforeEach
-    void clearData() throws DataAccessException {
+    void setUp() throws DataAccessException {
         dataAccess.clear();
+        loggedIn = new AtomicReference<>();
+        failure = new AtomicReference<>();
+        loggedOut = new AtomicBoolean(false);
+        actions = new PlayerActions(facade, failure::set, loggedIn::set, () -> loggedOut.set(true));
     }
 
     @AfterAll
@@ -36,102 +47,83 @@ public class PlayerActionsTests {
     }
 
     @Test
-    void listGamesReturnsEmptyListWhenThereAreNoGames() throws Exception {
+    void registerReportsSuccessfulLogin() {
+        actions.register(new String[] {"register", "player1", "password", "p1@example.com"});
+
+        assertNotNull(loggedIn.get());
+        assertEquals("player1", loggedIn.get().username());
+        assertNotNull(loggedIn.get().authToken());
+        assertNull(failure.get());
+    }
+
+    @Test
+    void registerRejectsWrongNumberOfArguments() {
+        actions.register(new String[] {"register", "player1"});
+
+        assertNull(loggedIn.get());
+        assertNull(failure.get());
+    }
+
+    @Test
+    void registerReportsServerFailure() throws Exception {
+        facade.register("player1", "password", "p1@example.com");
+        actions.register(new String[] {"register", "player1", "another-password", "other@example.com"});
+
+        assertNull(loggedIn.get());
+        assertTrue(failure.get() instanceof ServerFacade.ServerException);
+    }
+
+    @Test
+    void loginReportsSuccessfulLogin() throws Exception {
+        facade.register("player1", "password", "p1@example.com");
+        actions.login(null, new String[] {"login", "player1", "password"});
+
+        assertNotNull(loggedIn.get());
+        assertEquals("player1", loggedIn.get().username());
+        assertNotNull(loggedIn.get().authToken());
+        assertNull(failure.get());
+    }
+
+    @Test
+    void loginReportsServerFailure() {
+        actions.login(null, new String[] {"login", "unknown", "password"});
+
+        assertNull(loggedIn.get());
+        assertTrue(failure.get() instanceof ServerFacade.ServerException);
+    }
+
+    @Test
+    void loginRejectsWrongNumberOfArguments() {
+        actions.login(null, new String[] {"login", "player1"});
+
+        assertNull(loggedIn.get());
+        assertNull(failure.get());
+    }
+
+    @Test
+    void logoutReportsSuccess() throws Exception {
         AuthData auth = facade.register("player1", "password", "p1@example.com");
-        List<GameData> games = facade.listGames(auth.authToken());
-        assertNotNull(games);
-        assertTrue(games.isEmpty());
+        actions.logout(auth, new String[] {"logout"});
+
+        assertTrue(loggedOut.get());
+        assertNull(failure.get());
     }
 
     @Test
-    void listGamesReturnsStoredGames() throws Exception {
+    void logoutRejectsWrongNumberOfArguments() throws Exception {
         AuthData auth = facade.register("player1", "password", "p1@example.com");
-        int gameID = dataAccess.createGame(new GameData(null, null, null, "First game", new ChessGame()));
-        List<GameData> games = facade.listGames(auth.authToken());
-        assertEquals(1, games.size());
-        assertEquals(gameID, games.get(0).gameID());
-        assertEquals("First game", games.get(0).gameName());
-        assertNotNull(games.get(0).game());
+        actions.logout(auth, new String[] {"logout", "extra"});
+
+        assertFalse(loggedOut.get());
+        assertNull(failure.get());
     }
 
     @Test
-    void listGamesRejectsInvalidAuthToken() {
-        ServerFacade.ServerException exception = assertThrows(
-                ServerFacade.ServerException.class,
-                () -> facade.listGames("invalid-token")
-        );
-        assertEquals(401, exception.getStatusCode());
-    }
+    void logoutReportsServerFailure() {
+        AuthData invalidAuth = new AuthData("player1", "invalid-token");
+        actions.logout(invalidAuth, new String[] {"logout"});
 
-    @Test
-    void createGameStoresGameAndReturnsItsID() throws Exception {
-        AuthData auth = facade.register("player1", "password", "p1@example.com");
-        int gameID = facade.createGame(auth.authToken(), "Test game");
-        assertTrue(gameID > 0);
-        GameData storedGame = dataAccess.getGameData(gameID);
-        assertNotNull(storedGame);
-        assertEquals("Test game", storedGame.gameName());
-        assertNotNull(storedGame.game());
-    }
-
-    @Test
-    void createGameRejectsInvalidAuthToken() {
-        ServerFacade.ServerException exception = assertThrows(
-                ServerFacade.ServerException.class,
-                () -> facade.createGame("invalid-token", "Test game")
-        );
-        assertEquals(401, exception.getStatusCode());
-    }
-
-    @Test
-    void createGameRejectsBlankName() throws Exception {
-        AuthData auth = facade.register("player1", "password", "p1@example.com");
-        ServerFacade.ServerException exception = assertThrows(
-                ServerFacade.ServerException.class,
-                () -> facade.createGame(auth.authToken(), "")
-        );
-        assertEquals(400, exception.getStatusCode());
-    }
-
-    @Test
-    void joinGameAssignsPlayerToRequestedColor() throws Exception {
-        AuthData auth = facade.register("player1", "password", "p1@example.com");
-        int gameID = facade.createGame(auth.authToken(), "Test game");
-        facade.joinGame(auth.authToken(), ChessGame.TeamColor.WHITE, gameID);
-        GameData game = dataAccess.getGameData(gameID);
-        assertNotNull(game);
-        assertEquals("player1", game.whiteUsername());
-        assertNull(game.blackUsername());
-    }
-
-    @Test
-    void joinGameRejectsInvalidAuthToken() {
-        ServerFacade.ServerException exception = assertThrows(
-                ServerFacade.ServerException.class,
-                () -> facade.joinGame("invalid-token", ChessGame.TeamColor.WHITE, 1));
-        assertEquals(401, exception.getStatusCode());
-    }
-
-    @Test
-    void joinGameRejectsUnknownGameID() throws Exception {
-        AuthData auth = facade.register("player1", "password", "p1@example.com");
-        ServerFacade.ServerException exception = assertThrows(
-                ServerFacade.ServerException.class,
-                () -> facade.joinGame(auth.authToken(), ChessGame.TeamColor.WHITE, 99999)
-        );
-        assertEquals(400, exception.getStatusCode());
-    }
-
-    @Test
-    void joinGameRejectsOccupiedColor() throws Exception {
-        AuthData firstPlayer = facade.register("player1", "password", "p1@example.com");
-        AuthData secondPlayer = facade.register("player2", "password", "p2@example.com");
-        int gameID = facade.createGame(firstPlayer.authToken(), "Test game");
-        facade.joinGame(firstPlayer.authToken(), ChessGame.TeamColor.WHITE, gameID);
-        ServerFacade.ServerException exception = assertThrows(
-                ServerFacade.ServerException.class,
-                () -> facade.joinGame(secondPlayer.authToken(), ChessGame.TeamColor.WHITE, gameID                )
-        );
-        assertEquals(403, exception.getStatusCode());
+        assertFalse(loggedOut.get());
+        assertTrue(failure.get() instanceof ServerFacade.ServerException);
     }
 }
