@@ -12,9 +12,7 @@ class WebSocketCommunicatorTest {
     @Test
     void parsesServerMessageAndNotifiesObserver() {
         AtomicReference<ServerMessage> received = new AtomicReference<>();
-
-        WebSocketCommunicator communicator =
-                new WebSocketCommunicator(8080, received::set);
+        WebSocketCommunicator communicator = new WebSocketCommunicator(8080, received::set);
 
         communicator.handleText("""
                 {
@@ -24,20 +22,13 @@ class WebSocketCommunicatorTest {
                 """);
 
         assertNotNull(received.get());
-        assertEquals(
-                ServerMessageType.NOTIFICATION,
-                received.get().getServerMessageType()
-        );
-        assertEquals(
-                "Riley joined as WHITE.",
-                received.get().getMessage()
-        );
+        assertEquals(ServerMessageType.NOTIFICATION, received.get().getServerMessageType());
+        assertEquals("Riley joined as WHITE.", received.get().getMessage());
     }
 
     @Test
     void reportsMalformedServerMessageToObserver() {
         AtomicReference<Throwable> receivedError = new AtomicReference<>();
-
         ServerMessageObserver observer = new ServerMessageObserver() {
             @Override
             public void notify(ServerMessage message) {
@@ -50,11 +41,18 @@ class WebSocketCommunicatorTest {
             }
         };
 
-        WebSocketCommunicator communicator =
-                new WebSocketCommunicator(8080, observer);
-
+        WebSocketCommunicator communicator = new WebSocketCommunicator(8080, observer);
         communicator.handleText("{");
 
         assertNotNull(receivedError.get());
+    }
+
+    @Test
+    void defaultOnErrorDoesNothing() {
+        ServerMessageObserver observer = message -> {};
+
+        assertDoesNotThrow(
+                () -> observer.onError(new RuntimeException("test error"))
+        );
     }
 }

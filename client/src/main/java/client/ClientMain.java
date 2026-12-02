@@ -19,7 +19,7 @@ public class ClientMain {
     private enum ClientState {LOGGED_OUT, LOGGED_IN, IN_GAME, OBSERVING}
     private volatile ClientState state = ClientState.LOGGED_OUT;
 
-    private ClientMain(ServerFacade serverFacade, Scanner scanner) {
+    ClientMain(ServerFacade serverFacade, Scanner scanner) {
         this.scanner = scanner;
         this.gameplayActions = new GameplayActions(SERVER_PORT, scanner, this::printPrompt, () -> state = ClientState.LOGGED_IN, () -> clientRunning=false, WebSocketCommunicator::new);
         this.gameLobbyActions = new GameLobbyActions(serverFacade, gameplayActions, this::handleRequestFailure, () -> state = ClientState.IN_GAME, () -> state = ClientState.OBSERVING);
@@ -33,7 +33,7 @@ public class ClientMain {
         }
     }
 
-    private void run() {
+    void run() {
         while (clientRunning) {
             switch (state) {
                 case LOGGED_OUT -> runPrelogin();
