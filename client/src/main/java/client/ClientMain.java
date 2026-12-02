@@ -311,14 +311,5 @@ public class ClientMain {
         System.out.print("[" + state + "] >>> ");
     }
 
-    private void printGameplayHelp() {
-        System.out.println("board - display the current board");
-        System.out.println("move <FROM> <TO> [PROMOTION] - make a move, for example move e2 e4");
-        System.out.println("highlight <SQUARE> - show a piece and its legal moves");
-        System.out.println("resign - forfeit the game");
-        System.out.println("leave - leave the game and return to the menu");
-        System.out.println("help - show these commands");
-        System.out.println("quit - leave the game and exit");
-    }
 
 }

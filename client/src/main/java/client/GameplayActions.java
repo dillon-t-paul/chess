@@ -9,9 +9,7 @@ import ui.BoardPrinter;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
-import java.awt.image.renderable.RenderableImage;
-import java.util.Locale;
-import java.util.Scanner;
+import java.util.*;
 
 public class GameplayActions implements ServerMessageObserver {
     private final int serverPort;
@@ -35,6 +33,18 @@ public class GameplayActions implements ServerMessageObserver {
 
     public void startGame(AuthData authData, GameData game, ChessGame.TeamColor color) {
         this.authToken = authToken;
+        this.activeGame = activeGame;
+        this.playerColor = color;
+
+        WebSocketCommunicator connection = new WebSocketCommunicator(serverPort, this);
+        this.webSocketCommunicator = connection;
+        connection.connect(this.authToken, game.gameID()).whenComplete((ignored, error) -> {
+            if (error!=null) {
+                System.out.println("Could not connect to the game: " + error.getMessage());
+                clearGame();
+                returnToLobby.run();
+            }
+        });
     }
 
     public void runGameplay() {
@@ -67,15 +77,42 @@ public class GameplayActions implements ServerMessageObserver {
     }
 
     private void printGameplayHelp() {
-
+        System.out.println("board - display the current board");
+        System.out.println("move <FROM> <TO> [PROMOTION] - make a move, for example move e2 e4");
+        System.out.println("highlight <SQUARE> - show a piece and its legal moves");
+        System.out.println("resign - forfeit the game");
+        System.out.println("leave - leave the game and return to the menu");
+        System.out.println("help - show these commands");
+        System.out.println("quit - leave the game and exit");
     }
 
     private void redrawBoard() {
-
+        if (activeGame==null || activeGame.game()==null) {
+            System.out.println("There is no game board");
+            return;
+        }
+        BoardPrinter.drawBoard(activeGame.game(), boardPerspective());
     }
 
     private void makeMove(String[] arguments) {
+        if (arguments.length<3 || arguments.length>4) {
+            System.out.println("Usage: move <FROM> <TO> [PROMOTION]");
+            return;
+        }
+        try {
+            String promotion;
+            if (arguments.length==4) {
+                promotion = arguments[3];
+            } else {
+                promotion = null;
+            }
 
+            ChessMove move = ChessInputParser.parseMove(arguments[1], arguments[2], promotion);
+            sendCommand(UserGameCommand.CommandType.MAKE_MOVE, move);
+        } catch (IllegalArgumentException exception) {
+            System.out.println("Use squares like e2 and e4.");
+            System.out.println("Promotion must be QUEEN, ROOK, BISHOP, or KNIGHT.");
+        }
     }
 
     private void highlightMoves(String[] arguments) {
@@ -90,7 +127,7 @@ public class GameplayActions implements ServerMessageObserver {
 
     }
 
-    private boolean sendCommand() {
+    private boolean sendCommand(UserGameCommand.CommandType makeMove, ChessMove move) {
         return false;
     }
 
@@ -103,6 +140,9 @@ public class GameplayActions implements ServerMessageObserver {
 
     private void clearGame() {
         authToken=null;
+        activeGame=null;
+        playerColor=null;
+        webSocketCommunicator=null;
     }
 
     @Override
