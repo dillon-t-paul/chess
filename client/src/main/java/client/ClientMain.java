@@ -1,35 +1,28 @@
 package client;
 
 import chess.*;
-import client.websocket.ServerMessageObserver;
-import client.websocket.WebSocketCommunicator;
 import datamodels.*;
-import services.ServiceActions;
-import ui.BoardPrinter;
-import websocket.messages.ServerMessage;
 
 import java.io.IOException;
-import java.util.List;
-import java.util.Locale;
-import java.util.Scanner;
+import java.util.*;
 
-public class ClientMain implements ServerMessageObserver {
+public class ClientMain {
     private static final int SERVER_PORT=8080;
     private final ServerFacade serverFacade;
     private final Scanner scanner;
+    private final GameplayActions gameplayActions;
     private AuthData authData;
     private boolean clientRunning = true;
     private List<GameData> currentGames = List.of();
 
-    private enum ClientState {LOGGED_OUT, LOGGED_IN, IN_GAME, OBSERVING};
+    private enum ClientState {LOGGED_OUT, LOGGED_IN, IN_GAME, OBSERVING}
     private volatile ClientState state = ClientState.LOGGED_OUT;
-    private volatile GameData activeGame;
-    private volatile ChessGame.TeamColor playerColor;
-    private WebSocketCommunicator webSocketCommunicator;
+
 
     private ClientMain(ServerFacade serverFacade, Scanner scanner) {
         this.serverFacade = serverFacade;
         this.scanner = scanner;
+        this.gameplayActions = new GameplayActions(SERVER_PORT, scanner, this::printPrompt, () -> state = ClientState.LOGGED_IN, () -> clientRunning=false);
     }
 
     public static void main(String[] args) {
@@ -44,8 +37,7 @@ public class ClientMain implements ServerMessageObserver {
             switch (state) {
                 case LOGGED_OUT -> runPrelogin();
                 case LOGGED_IN -> runPostLogin();
-//                case IN_GAME, OBSERVING -> runGameplay();
-                case IN_GAME, OBSERVING -> runPostLogin();
+                case IN_GAME, OBSERVING -> gameplayActions.runGameplay();
             }
         }
     }
@@ -250,7 +242,7 @@ public class ClientMain implements ServerMessageObserver {
             serverFacade.joinGame(authData.authToken(), color, selectedGame.gameID());
             state = ClientState.IN_GAME;
             System.out.println("Joined " + selectedGame.gameName() + " as " + color + ".");
-            startGame(selectedGame, color);
+            gameplayActions.startGame(authData, selectedGame, color);
         } catch (IllegalArgumentException exception) {
             System.out.println("Choose WHITE or BLACK");
         } catch (Exception exception) {
@@ -270,7 +262,7 @@ public class ClientMain implements ServerMessageObserver {
         }
         state = ClientState.OBSERVING;
         System.out.println("Observing " + selectedGame.gameName() + ".");
-        startGame(selectedGame, null);
+        gameplayActions.startGame(authData, selectedGame, null);
     }
 
     private String playerName(String username) {
@@ -319,65 +311,14 @@ public class ClientMain implements ServerMessageObserver {
         System.out.print("[" + state + "] >>> ");
     }
 
-    private void startGame(GameData game, ChessGame.TeamColor color) {
-        activeGame = game;
-        playerColor = color;
-        if (color == null) {
-            state = ClientState.OBSERVING;
-        } else {
-            state = ClientState.IN_GAME;
-        }
-
-        webSocketCommunicator = new WebSocketCommunicator(SERVER_PORT, this);
-        webSocketCommunicator.connect(authData.authToken(), game.gameID()).whenComplete((ignored, error) -> {
-            if (error!=null) {
-                System.out.println("Could not connect to the game: " + error.getMessage());
-                activeGame = null;
-                playerColor = null;
-                webSocketCommunicator = null;
-                state = ClientState.LOGGED_IN;
-            }
-        });
+    private void printGameplayHelp() {
+        System.out.println("board - display the current board");
+        System.out.println("move <FROM> <TO> [PROMOTION] - make a move, for example move e2 e4");
+        System.out.println("highlight <SQUARE> - show a piece and its legal moves");
+        System.out.println("resign - forfeit the game");
+        System.out.println("leave - leave the game and return to the menu");
+        System.out.println("help - show these commands");
+        System.out.println("quit - leave the game and exit");
     }
 
-    static ChessPosition parsePosition(String square) {
-        if (square == null || !square.matches("(?i)[a-h][1-8]")) {
-            throw new IllegalArgumentException("Invalid chess square");
-        }
-        int col = Character.toLowerCase(square.charAt(0)) - 'a' + 1;
-        int row = square.charAt(1) - '0';
-        return new ChessPosition(row, col);
-    }
-
-    @Override
-    public void notify(ServerMessage message) {
-        if (message==null) {
-            return;
-        }
-
-        switch (message.getServerMessageType()) {
-            case LOAD_GAME -> {
-                GameData game = activeGame;
-                if (game==null || message.getGame()==null) {
-                    return;
-                }
-                activeGame = new GameData(game.gameID(), game.whiteUsername(), game.blackUsername(), game.gameName(), message.getGame());
-                ChessGame.TeamColor perspective;
-                if (playerColor == null) {
-                    perspective = ChessGame.TeamColor.WHITE;
-                } else {
-                    perspective = playerColor;
-                }
-
-                BoardPrinter.drawBoard(message.getGame(), perspective);
-            }
-            case NOTIFICATION -> System.out.println(message.getMessage());
-            case ERROR -> System.out.println(message.getErrorMessage());
-        }
-    }
-
-    @Override
-    public void onError(Throwable error) {
-        System.out.println("Websocket error: "+ error.getMessage());
-    }
 }
