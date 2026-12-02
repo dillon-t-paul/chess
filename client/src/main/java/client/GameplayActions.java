@@ -10,6 +10,7 @@ import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
 import java.util.*;
+import java.util.function.BiFunction;
 
 public class GameplayActions implements ServerMessageObserver {
     private final int serverPort;
@@ -17,18 +18,20 @@ public class GameplayActions implements ServerMessageObserver {
     private final Runnable printPrompt;
     private final Runnable returnToLobby;
     private final Runnable quitClient;
+    private final BiFunction<Integer, ServerMessageObserver, WebSocketCommunicator> communicatorFactory;
     private String authToken;
 
     private volatile GameData activeGame;
     private volatile ChessGame.TeamColor playerColor;
     private WebSocketCommunicator webSocketCommunicator;
 
-    public GameplayActions(int serverPort, Scanner scanner, Runnable printPrompt, Runnable returnToLobby, Runnable quitClient) {
+    public GameplayActions(int serverPort, Scanner scanner, Runnable printPrompt, Runnable returnToLobby, Runnable quitClient, BiFunction<Integer, ServerMessageObserver, WebSocketCommunicator> communicatorFactory) {
         this.serverPort = serverPort;
         this.scanner = scanner;
         this.printPrompt = printPrompt;
         this.returnToLobby = returnToLobby;
         this.quitClient = quitClient;
+        this.communicatorFactory = communicatorFactory;
     }
 
     public void startGame(AuthData authData, GameData game, ChessGame.TeamColor color) {
@@ -36,7 +39,7 @@ public class GameplayActions implements ServerMessageObserver {
         this.activeGame = game;
         this.playerColor = color;
 
-        WebSocketCommunicator connection = new WebSocketCommunicator(serverPort, this);
+        WebSocketCommunicator connection = communicatorFactory.apply(serverPort, this);
         this.webSocketCommunicator = connection;
         connection.connect(this.authToken, game.gameID()).whenComplete((ignored, error) -> {
             if (error!=null) {
@@ -158,6 +161,7 @@ public class GameplayActions implements ServerMessageObserver {
         }
         System.out.println("Are you sure you want to resign? (YES/NO): ");
         if (!scanner.hasNextLine()) {
+            leaveGame();
             quitClient.run();
             return;
         }

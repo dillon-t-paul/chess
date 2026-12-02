@@ -2,6 +2,7 @@ package client;
 
 import chess.*;
 import datamodels.*;
+import client.websocket.WebSocketCommunicator;
 
 import java.io.IOException;
 import java.util.*;
@@ -20,7 +21,7 @@ public class ClientMain {
 
     private ClientMain(ServerFacade serverFacade, Scanner scanner) {
         this.scanner = scanner;
-        this.gameplayActions = new GameplayActions(SERVER_PORT, scanner, this::printPrompt, () -> state = ClientState.LOGGED_IN, () -> clientRunning=false);
+        this.gameplayActions = new GameplayActions(SERVER_PORT, scanner, this::printPrompt, () -> state = ClientState.LOGGED_IN, () -> clientRunning=false, WebSocketCommunicator::new);
         this.gameLobbyActions = new GameLobbyActions(serverFacade, gameplayActions, this::handleRequestFailure, () -> state = ClientState.IN_GAME, () -> state = ClientState.OBSERVING);
         this.playerActions = new PlayerActions(serverFacade, this::handleRequestFailure, auth -> {this.authData = auth; this.state = ClientState.LOGGED_IN;}, () -> {this.authData=null; this.state = ClientState.LOGGED_OUT;});
     }

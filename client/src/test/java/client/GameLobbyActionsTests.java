@@ -1,6 +1,7 @@
 package client;
 
 import chess.ChessGame;
+import client.websocket.WebSocketCommunicator;
 import dataaccess.DataAccessException;
 import dataaccess.sql.SQLDataAccess;
 import datamodels.AuthData;
@@ -171,7 +172,7 @@ class GameLobbyActionsTests {
         private ChessGame.TeamColor lastColor;
 
         FakeGameplayActions() {
-            super(0, new Scanner(""), () -> {}, () -> {}, () -> {});
+            super(0, new Scanner(""), () -> {}, () -> {}, () -> {}, WebSocketCommunicator::new);
         }
 
         @Override
