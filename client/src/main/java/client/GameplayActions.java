@@ -32,8 +32,8 @@ public class GameplayActions implements ServerMessageObserver {
     }
 
     public void startGame(AuthData authData, GameData game, ChessGame.TeamColor color) {
-        this.authToken = authToken;
-        this.activeGame = activeGame;
+        this.authToken = authData.authToken();
+        this.activeGame = game;
         this.playerColor = color;
 
         WebSocketCommunicator connection = new WebSocketCommunicator(serverPort, this);

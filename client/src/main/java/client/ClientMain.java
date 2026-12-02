@@ -8,23 +8,21 @@ import java.util.*;
 
 public class ClientMain {
     private static final int SERVER_PORT=8080;
-    private final ServerFacade serverFacade;
     private final Scanner scanner;
     private final GameplayActions gameplayActions;
     private final GameLobbyActions gameLobbyActions;
+    private final PlayerActions playerActions;
     private AuthData authData;
     private boolean clientRunning = true;
-    private List<GameData> currentGames = List.of();
 
     private enum ClientState {LOGGED_OUT, LOGGED_IN, IN_GAME, OBSERVING}
     private volatile ClientState state = ClientState.LOGGED_OUT;
 
-
     private ClientMain(ServerFacade serverFacade, Scanner scanner) {
-        this.serverFacade = serverFacade;
         this.scanner = scanner;
         this.gameplayActions = new GameplayActions(SERVER_PORT, scanner, this::printPrompt, () -> state = ClientState.LOGGED_IN, () -> clientRunning=false);
         this.gameLobbyActions = new GameLobbyActions(serverFacade, gameplayActions, this::handleRequestFailure, () -> state = ClientState.IN_GAME, () -> state = ClientState.OBSERVING);
+        this.playerActions = new PlayerActions(serverFacade, this::handleRequestFailure, auth -> {this.authData = auth; this.state = ClientState.LOGGED_IN;}, () -> {this.authData=null; this.state = ClientState.LOGGED_OUT;});
     }
 
     public static void main(String[] args) {
@@ -65,8 +63,8 @@ public class ClientMain {
 
             switch (command) {
                 case "help" -> printPreloginHelp();
-                case "register" -> register(arguments);
-                case "login" -> login(arguments);
+                case "register" -> playerActions.register(arguments);
+                case "login" -> playerActions.login(authData, arguments);
                 case "quit" -> clientRunning = false;
                 default -> System.out.println("Unknown/Invalid command. Type help to see the available commands.");
             }
@@ -95,57 +93,13 @@ public class ClientMain {
 
         switch (command) {
             case "help" -> printPostloginHelp();
-            case "logout" -> logout(arguments);
+            case "logout" -> playerActions.logout(authData, arguments);
             case "create" -> gameLobbyActions.createGame(authData, input);
             case "list" -> gameLobbyActions.listGames(authData, arguments);
             case "play" -> gameLobbyActions.playGame(authData, arguments);
             case "observe" -> gameLobbyActions.observeGame(authData, arguments);
             case "quit" -> clientRunning = false;
             default -> System.out.println("Unknown/Invalid command. Type help to see the available commands.");
-        }
-    }
-
-    private void register(String[] arguments) {
-        if (arguments.length != 4) {
-            System.out.println("Usage: register <USERNAME> <PASSWORD> <EMAIL>");
-            return;
-        }
-
-        try {
-            authData = serverFacade.register(arguments[1], arguments[2], arguments[3]);
-            state = ClientState.LOGGED_IN;
-        } catch (Exception exception) {
-            handleRequestFailure(exception);
-        }
-    }
-
-    private void login(String[] arguments) {
-        if (arguments.length != 3) {
-            System.out.println("Usage: login <USERNAME> <PASSWORD>");
-            return;
-        }
-
-        try {
-            authData = serverFacade.login(arguments[1], arguments[2]);
-            state = ClientState.LOGGED_IN;
-        } catch (Exception exception) {
-            handleRequestFailure(exception);
-        }
-    }
-
-    private void logout(String[] arguments) {
-        if (arguments.length != 1) {
-            System.out.println("Usage: logout");
-            return;
-        }
-
-        try {
-            serverFacade.logout(authData.authToken());
-            authData = null;
-            state = ClientState.LOGGED_OUT;
-            System.out.println("Logged out.");
-        } catch (Exception exception) {
-            handleRequestFailure(exception);
         }
     }
 
@@ -174,9 +128,7 @@ public class ClientMain {
             clientRunning = false;
             System.out.println("The request was interrupted.");
         } else if (exception instanceof IOException) {
-            System.out.println(
-                    "Could not connect to the Chess server. Make sure it is running."
-            );
+            System.out.println("Could not connect to the Chess server. Make sure it is running.");
         } else {
             System.out.println("The request could not be completed.");
         }
