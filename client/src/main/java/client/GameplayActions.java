@@ -240,6 +240,7 @@ public class GameplayActions implements ServerMessageObserver {
                     perspective = playerColor;
                 }
 
+                System.out.println();
                 BoardPrinter.drawBoard(message.getGame(), perspective, null);
             }
             case NOTIFICATION -> System.out.println(message.getMessage());
@@ -250,6 +251,17 @@ public class GameplayActions implements ServerMessageObserver {
     @Override
     public void onError(Throwable error) {
         System.out.println(("Websocket error: " + error.getMessage()));
+    }
+
+    @Override
+    public void onClose(int statusCode, String reason) {
+        String closeReason;
+        if (reason==null || reason.isBlank()) {
+            closeReason = "(No reason provided)";
+        } else {
+            closeReason = reason;
+        }
+        System.out.printf("Websocket connection closed. Code: %d. Reason %s%n", statusCode, closeReason);
     }
 
 

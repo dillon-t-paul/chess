@@ -22,10 +22,6 @@ public class ServerMessage {
         NOTIFICATION
     }
 
-    public ServerMessage(ServerMessageType type) {
-        this.serverMessageType = type;
-    }
-
     private ServerMessage (ServerMessageType type, ChessGame game, String message, String errorMessage) {
         this.serverMessageType = type;
         this.game = game;

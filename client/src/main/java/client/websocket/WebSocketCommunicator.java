@@ -18,6 +18,7 @@ public class WebSocketCommunicator implements WebSocket.Listener {
     private final StringBuilder incomingText = new StringBuilder();
 
     private volatile WebSocket webSocket;
+    private volatile boolean closeRequestedByClient;
 
     public WebSocketCommunicator(int port, ServerMessageObserver obeserver) {
         this.serverURI = URI.create("ws://localhost:" + port + "/ws");
@@ -41,6 +42,7 @@ public class WebSocketCommunicator implements WebSocket.Listener {
     public void close() {
         WebSocket socket = webSocket;
         if (socket != null) {
+            closeRequestedByClient=true;
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "Client closing connection");
         }
     }
@@ -67,6 +69,9 @@ public class WebSocketCommunicator implements WebSocket.Listener {
     @Override
     public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
         this.webSocket = null;
+        if (!closeRequestedByClient) {
+            observer.onClose(statusCode, reason);
+        }
         return CompletableFuture.completedFuture(null);
     }
 

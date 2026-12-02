@@ -31,16 +31,18 @@ public class BoardPrinter {
                 } else {
                     column = 8 - columnIndex;
                 }
+
+                ChessPosition position = new ChessPosition(row, column);
+                ChessPiece piece = board.getPiece(position);
                 String background;
 
-                if ((row + column) % 2 == 0) {
+                if (highlightedSquares!=null && highlightedSquares.contains(position)) {
+                    background = EscapeSequences.SET_BG_COLOR_YELLOW;
+                } else if ((row + column) % 2 == 0) {
                     background = EscapeSequences.SET_BG_COLOR_DARK_GREY;
                 } else {
                     background = EscapeSequences.SET_BG_COLOR_LIGHT_GREY;
                 }
-
-                ChessPosition position = new ChessPosition(row, column);
-                ChessPiece piece = board.getPiece(position);
 
                 output.append(background);
                 output.append(pieceSymbol(piece));

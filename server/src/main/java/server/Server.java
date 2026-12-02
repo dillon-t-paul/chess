@@ -8,6 +8,7 @@ import io.javalin.*;
 import io.javalin.http.Context;
 
 import java.util.*;
+import java.time.Duration;
 import com.google.gson.Gson;
 
 import services.GamePlayService;
@@ -38,7 +39,10 @@ public class Server {
 
     public Server(DataAccess dataAccess) {
 
-        javalin = Javalin.create(config -> config.staticFiles.add("web"));
+        javalin = Javalin.create(config -> {
+            config.staticFiles.add("web");
+            config.jetty.modifyWebSocketServletFactory(factory -> factory.setIdleTimeout(Duration.ofMinutes(30)));
+        });
         serviceActions = new ServiceActions(dataAccess);
         gamePlayService = new GamePlayService(dataAccess);
         chessWebsocketHandler = new ChessWebsocketHandler(gamePlayService);
