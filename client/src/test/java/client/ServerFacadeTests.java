@@ -11,7 +11,6 @@ import server.Server;
 
 import java.util.List;
 
-
 public class ServerFacadeTests {
     private static Server server;
     private static ServerFacade facade;
