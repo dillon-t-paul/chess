@@ -44,7 +44,8 @@ public class ClientMain implements ServerMessageObserver {
             switch (state) {
                 case LOGGED_OUT -> runPrelogin();
                 case LOGGED_IN -> runPostLogin();
-                case IN_GAME, OBSERVING -> runGameplay();
+//                case IN_GAME, OBSERVING -> runGameplay();
+                case IN_GAME, OBSERVING -> runPostLogin();
             }
         }
     }
@@ -337,6 +338,15 @@ public class ClientMain implements ServerMessageObserver {
                 state = ClientState.LOGGED_IN;
             }
         });
+    }
+
+    static ChessPosition parsePosition(String square) {
+        if (square == null || !square.matches("(?i)[a-h][1-8]")) {
+            throw new IllegalArgumentException("Invalid chess square");
+        }
+        int col = Character.toLowerCase(square.charAt(0)) - 'a' + 1;
+        int row = square.charAt(1) - '0';
+        return new ChessPosition(row, col);
     }
 
     @Override
