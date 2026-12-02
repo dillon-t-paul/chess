@@ -20,7 +20,7 @@ public class WebSocketCommunicator implements WebSocket.Listener {
     private volatile WebSocket webSocket;
 
     public WebSocketCommunicator(int port, ServerMessageObserver obeserver) {
-        this.serverURI = URI.create("ws://loalhost:" + port + "/ws");
+        this.serverURI = URI.create("ws://localhost:" + port + "/ws");
         this.observer = obeserver;
     }
 
