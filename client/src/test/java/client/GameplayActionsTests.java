@@ -97,8 +97,8 @@ class GameplayActionsTests {
         setUp("");
         communicator = null;
 
-        actions = new GameplayActions(8080, new Scanner(""), () -> {}, () -> returnedToLobby.set(true), () -> clientQuit.set(true), (port, observer) -> {
-            FakeCommunicator fake = new FakeCommunicator(port, observer);fake.failConnect = true; communicator = fake; return fake;});
+        actions = new GameplayActions(8080, new Scanner(""), () -> {}, () -> returnedToLobby.set(true), () -> clientQuit.set(true),
+                (port, observer) -> {FakeCommunicator fake = new FakeCommunicator(port, observer);fake.failConnect = true; communicator = fake; return fake;});
         actions.startGame(AUTH, GAME, ChessGame.TeamColor.WHITE);
 
         assertTrue(returnedToLobby.get());

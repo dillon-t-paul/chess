@@ -16,7 +16,8 @@ public class GameLobbyActions {
     private final Runnable enterObserverMode;
     private List<GameData> currentGames = List.of();
 
-    public GameLobbyActions(ServerFacade serverFacade, GameplayActions gameplayActions, Consumer<Exception> requestFailure, Runnable enterPlayerGame, Runnable enterObserverMode) {
+    public GameLobbyActions(ServerFacade serverFacade, GameplayActions gameplayActions, Consumer<Exception> requestFailure,
+                            Runnable enterPlayerGame, Runnable enterObserverMode) {
         this.serverFacade = serverFacade;
         this.gameplayActions = gameplayActions;
         this.requestFailure = requestFailure;

@@ -8,14 +8,14 @@ import io.javalin.websocket.WsMessageContext;
 import java.util.*;
 import java.util.concurrent.*;
 
-import org.eclipse.jetty.io.ClientConnectionFactory;
 import services.GamePlayService;
 import services.ServiceException;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
+
 public class ChessWebsocketHandler {
-    private static final Gson Gson = new Gson();
+    private static final Gson GSON = new Gson();
 
     private final GamePlayService gamePlayService;
     private final ConcurrentMap<String, ClientConnection> connectionsById = new ConcurrentHashMap<>();
@@ -35,7 +35,7 @@ public class ChessWebsocketHandler {
         UserGameCommand command;
 
         try {
-            command = Gson.fromJson(context.message(), UserGameCommand.class);
+            command = GSON.fromJson(context.message(), UserGameCommand.class);
         } catch (JsonParseException exception) {
             sendError(context, "Error: Invalid command");
             return;
@@ -97,7 +97,8 @@ public class ChessWebsocketHandler {
         try {
             GamePlayService.GameContext gameContext = gamePlayService.getGameContext(command.getAuthToken(), command.getGameID());
             ChessGame.TeamColor playerColor = getPlayerColor(gameContext);
-            ClientConnection connection = new ClientConnection(connectionId, command.getAuthToken(), command.getGameID(), gameContext.username(), playerColor, context);
+            ClientConnection connection = new ClientConnection(connectionId, command.getAuthToken(), command.getGameID(),
+                    gameContext.username(), playerColor, context);
 
             connectionsById.put(connectionId, connection);
             connectionsByGame.computeIfAbsent(command.getGameID(), ignored -> ConcurrentHashMap.newKeySet()).add(connectionId);
@@ -122,7 +123,8 @@ public class ChessWebsocketHandler {
         GamePlayService.MoveResult result = gamePlayService.makeMove(command.getAuthToken(), command.getGameID(), command.getMove());
 
         broadcast(command.getGameID(), null, ServerMessage.loadGame(result.game().game()));
-        String moveNotification = connection.username() + " moved from " + command.getMove().getStartPosition() + " to " + command.getMove().getEndPosition() + ".";
+        String moveNotification = connection.username() + " moved from " + command.getMove().getStartPosition() +
+                " to " + command.getMove().getEndPosition() + ".";
         broadcast(command.getGameID(), connection.id(), ServerMessage.notification(moveNotification));
 
         if (result.checkmate()) {
@@ -212,10 +214,10 @@ public class ChessWebsocketHandler {
     }
 
     private void send(WsContext context, ServerMessage message) {
-        context.send(Gson.toJson(message));
+        context.send(GSON.toJson(message));
     }
 
-    private record ClientConnection(String id, String authToken, Integer gameID, String username, ChessGame.TeamColor playerColor, WsContext context) {
+    private record ClientConnection(String id,String authToken, Integer gameID, String username, ChessGame.TeamColor playerColor, WsContext context) {
 
     }
 

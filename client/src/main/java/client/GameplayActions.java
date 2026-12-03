@@ -25,7 +25,8 @@ public class GameplayActions implements ServerMessageObserver {
     private volatile ChessGame.TeamColor playerColor;
     private WebSocketCommunicator webSocketCommunicator;
 
-    public GameplayActions(int serverPort, Scanner scanner, Runnable printPrompt, Runnable returnToLobby, Runnable quitClient, BiFunction<Integer, ServerMessageObserver, WebSocketCommunicator> communicatorFactory) {
+    public GameplayActions(int serverPort, Scanner scanner, Runnable printPrompt, Runnable returnToLobby,
+                           Runnable quitClient, BiFunction<Integer, ServerMessageObserver, WebSocketCommunicator> communicatorFactory) {
         this.serverPort = serverPort;
         this.scanner = scanner;
         this.printPrompt = printPrompt;

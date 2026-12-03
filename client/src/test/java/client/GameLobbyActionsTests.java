@@ -40,7 +40,8 @@ class GameLobbyActionsTests {
         requestFailure = new AtomicReference<>();
         enteredPlayerGame = new AtomicBoolean(false);
         enteredObserverMode = new AtomicBoolean(false);
-        actions = new GameLobbyActions(facade, gameplayActions, requestFailure::set, () -> enteredPlayerGame.set(true), () -> enteredObserverMode.set(true));
+        actions = new GameLobbyActions(facade, gameplayActions, requestFailure::set,
+                () -> enteredPlayerGame.set(true), () -> enteredObserverMode.set(true));
     }
 
     @AfterAll
